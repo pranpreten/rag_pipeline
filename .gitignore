@@ -1,0 +1,16 @@
+# 수집/파싱 결과 데이터 (대용량, 재생성 가능)
+24_data_pulling/data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 환경변수/시크릿
+.env
+*.env
+
+# OS/IDE
+.DS_Store
+Thumbs.db
