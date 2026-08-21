@@ -205,11 +205,18 @@ def fetch_b_detail(session, pbanc_id, out):
         return False
     d = res["data"].get("default") or res["data"]
     meta = nonnull(d)
-    # 첨부 URL/파일명은 '@' 구분 문자열 → 리스트로 정리
-    for k_path, k_name in (("linkAtchFilePathNm", "linkAtchFileNm"),):
-        paths = (meta.get(k_path) or "").split("@") if meta.get(k_path) else []
-        names = (meta.get(k_name) or "").split("@") if meta.get(k_name) else []
-        meta["attachments"] = [{"name": n, "url": u} for n, u in zip(names, paths)]
+    # 첨부는 두 필드로 나뉘어 있음 — 둘 다 수집해야 함
+    #   txtOtptFileNm/txtFilePathNm     = 공고문 본체 (알맹이!)
+    #   linkAtchFileNm/linkAtchFilePathNm = 신청서·양식 등 부속 서류
+    # 각각 '@'로 복수 구분
+    atts = []
+    for k_name, k_path, kind in (("txtOtptFileNm", "txtFilePathNm", "공고문"),
+                                 ("linkAtchFileNm", "linkAtchFilePathNm", "첨부")):
+        names = [x.strip() for x in (meta.get(k_name) or "").split("@") if x.strip()]
+        paths = [x.strip() for x in (meta.get(k_path) or "").split("@") if x.strip()]
+        for n, u in zip(names, paths):
+            atts.append({"name": n, "url": u, "kind": kind})
+    meta["attachments"] = atts
     (out / "b_detail" / f"{pbanc_id}.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     return True

@@ -1,0 +1,172 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>공고 청킹 기준 설명서 (A형·B형)</title><style>
+:root{--navy:#1a2e5a;--blue:#2b6cb0;--green:#2f855a;--amber:#b7791f;--red:#c05621;--bg:#f6f8fc;--line:#dde5f0}
+*{box-sizing:border-box}
+body{font-family:'Malgun Gothic','Segoe UI',sans-serif;margin:0;background:var(--bg);color:#233;line-height:1.75}
+.wrap{max-width:1020px;margin:0 auto;padding:32px 24px 80px}
+h1{color:var(--navy);border-bottom:3px solid var(--navy);padding-bottom:12px;font-size:25px}
+h2{color:var(--navy);margin-top:46px;font-size:20px;border-left:5px solid var(--blue);padding-left:11px}
+h3{color:var(--blue);margin-top:26px;font-size:16px}
+.meta{color:#678;font-size:13px;margin-bottom:22px}
+table{border-collapse:collapse;width:100%;margin:14px 0;background:#fff;font-size:13.5px}
+th{background:var(--navy);color:#fff;padding:9px 11px;text-align:left;font-weight:600}
+td{border:1px solid var(--line);padding:8px 11px;vertical-align:top}
+tr:nth-child(even) td{background:#fbfcfe}
+code{background:#eef2f8;color:#1e4670;padding:1px 6px;border-radius:4px;font-family:Consolas,monospace;font-size:12.5px}
+pre{background:#1e2430;color:#d6e2f0;padding:14px 16px;border-radius:8px;overflow-x:auto;font-size:12.5px;line-height:1.62;white-space:pre-wrap}
+pre .h{color:#8fd0a0} pre .m{color:#e0b070} pre .c{color:#7fa6c9}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:14px 0}
+.note{background:#fff8e6;border-left:4px solid var(--amber);padding:10px 14px;border-radius:0 8px 8px 0;font-size:13.5px;margin:12px 0}
+.tip{background:#e8f4ee;border-left:4px solid var(--green);padding:10px 14px;border-radius:0 8px 8px 0;font-size:13.5px;margin:12px 0}
+.flow{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px;margin:16px 0;font-family:Consolas,monospace;font-size:12.5px;line-height:1.85;white-space:pre;overflow-x:auto}
+.stat{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}
+.stat div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:13px 18px;text-align:center;flex:1;min-width:120px}
+.stat b{display:block;font-size:22px;color:var(--navy)} .stat span{font-size:12px;color:#678}
+.badge{display:inline-block;padding:1px 9px;border-radius:11px;font-size:11.5px;font-weight:700;color:#fff}
+.bA{background:var(--blue)} .bB{background:var(--green)}
+.ex{border-left:4px solid var(--blue);padding-left:14px;margin:10px 0}
+</style></head><body><div class="wrap">
+
+<h1>소상공인24 공고 청킹 기준 설명서</h1>
+<div class="meta">2026-08-20 · A형(공단) 55건 1,100청크 / B형(유관기관) 587건 1,194청크 · 근거: RFP DAR-007-02</div>
+
+<h2>1. 청킹이란 — 자르는 게 아니라 "다시 붙이는" 작업</h2>
+<p>Upstage Document Parse(DP)는 문서를 <b>부품 단위</b>로 쪼개어 돌려준다. 553 공고문(11페이지)의 경우 307개 조각이며,
+조각 하나는 대개 문단 하나·표 하나·제목 한 줄이다. 이대로 임베딩하면 "□ 지원규모 : 198억원" 한 줄만 검색에 걸려
+무슨 사업인지 알 수 없다.</p>
+<div class="flow">DP 출력      307 조각    (너무 잘음 — 문단/표/제목 단위)
+     ↓  <b>제목을 만날 때까지 이어붙이기</b>  ← 청킹의 본체
+섹션        20 개       (의미 단위 = 사업 하나, 절 하나)
+     ↓  1,200자 초과분만 다시 쪼개기
+최종 청크    22 개       (검색·답변의 최소 단위 = DB 1행)</div>
+<div class="tip"><b>핵심:</b> "무엇을 제목으로 볼 것인가"가 청킹 규칙의 전부다. 그래서 <b>마커(□ ○ ① 1.) 판정</b>이 1순위 기준이 된다.</div>
+
+<h2>2. 왜 마커인가 — 한국 공문서의 특성</h2>
+<p>영어권 문서는 마커 관습이 제각각이라 폰트 크기·들여쓰기 같은 시각 정보나 임베딩 유사도로 경계를 <i>추정</i>해야 한다.
+반면 한국 공문서는 정부 문서작성 지침에 따라 <b><code>□ → ○ → -</code> 계층 마커가 사실상 표준</b>이라,
+글자 하나로 "여기가 절의 시작"임을 확정할 수 있다. 이것이 우리 규칙의 근간이다.</p>
+<table>
+<tr><th style="width:12%">우선순위</th><th style="width:30%">판정 근거</th><th>설명</th></tr>
+<tr><td>1순위</td><td>마커 (□ ○ ① 1. Ⅰ. 가.)</td><td>가장 정확. 대부분 여기서 결정된다</td></tr>
+<tr><td>2순위</td><td>DP의 <code>heading1</code> 라벨</td><td>마커가 애매할 때 보조. 마커와 <b>교차 검증</b>한다</td></tr>
+<tr><td>3순위</td><td>크기 (1,200자)</td><td>위로 안 잡히는 큰 덩어리를 기계적으로 분할</td></tr>
+<tr><td>4순위</td><td>문단 뭉치기</td><td>마커가 아예 없는 문서(포스터·안내문)의 안전망</td></tr>
+</table>
+<div class="note"><b>교차 검증이 필요한 실증 사례</b><br>
+· 553 공고에서 DP가 <code>③ 수출컨소시엄</code>·<code>⑯ 글로벌시장</code>을 heading이 아닌 paragraph로 <b>오분류</b> → 마커 패턴이 잡아냄<br>
+· 반대로 <code>1 사업개요</code>(점 없는 제목)는 마커만으로 확신 불가 → DP 라벨이 있을 때만 경계로 인정<br>
+둘 중 하나만 믿으면 놓친다.</div>
+
+<h2>3. A형과 B형의 결정적 차이 — 최상위 마커가 다르다</h2>
+<div class="stat">
+  <div><b>1.→①→□</b><span>A형 계층 (소진공 표준 서식)</span></div>
+  <div><b>□ 181 / ○ 52</b><span>B형 공고문의 제목 마커 실측</span></div>
+</div>
+<p>A형은 소상공인시장진흥공단이 만든 문서라 서식이 통일돼 있다. <code>1. 사업개요</code> 아래 <code>① 수출바우처</code>가 있고,
+그 아래 <code>□ 사업목적</code>·<code>□ 지원규모</code>가 붙는 3계층 구조가 일정하다. <b>여기서 □는 하위 항목이므로 경계가 아니다</b>
+(□로 자르면 사업 하나가 5조각으로 부서진다).</p>
+<p>그런데 B형은 지자체·부처가 제각각 만들어서, <b>□가 최상위 목차인 문서가 많다.</b></p>
+<div class="ex"><b>제주시 1인 소상공인 출산급여 공고</b> — 숫자·① 제목이 하나도 없고 □가 목차 역할
+<pre>□ 신청대상
+□ 지원 내용
+□ 확인서 발급 절차
+□ 제출서류</pre></div>
+<p>A형 규칙(□=내용)을 그대로 쓰면 이런 문서는 <b>경계 0개</b>로 판정돼 통짜로 뭉쳐진다. 실제로 B형 공고문 30건 중 5건이 그랬다.</p>
+
+<h2>4. 해법 — 적응형 마커 판정 (B1 규칙)</h2>
+<p>마커 목록을 고정하지 않고, <b>문서를 먼저 훑어 그 문서의 최상위 마커를 스스로 정한다.</b></p>
+<div class="flow"><b>1순위 탐색</b>  숫자(1. 1)) · 로마자(Ⅰ. I.) · 동그라미(①~⑳) · 가나다(가.)
+              → 2개 이상 발견되면 <b>이것을 경계로 채택</b>, □·○는 내용으로 취급  <span class="c">(A형 대부분)</span>
+                     │ 부족하면
+                     ▼
+<b>2순위 승격</b>  □ → ○ → ● → ▣ → ■ → ◇ → ▶  순으로 검사
+              → 2개 이상 있는 첫 마커를 <b>경계로 승격</b>              <span class="c">(B형 지자체 공고)</span>
+                     │ 그래도 없으면
+                     ▼
+<b>안전망</b>     문단 단위로 ~1,000자씩 뭉치기                        <span class="c">(포스터·안내문)</span></div>
+<p>이 방식은 A형 동작을 바꾸지 않는다(1순위가 항상 잡히므로). B형에만 승격이 발동한다.
+실측 결과 <b>B형 공고문의 뭉치기 대상이 5건 → 2건으로 감소</b>했고, 남은 2건은 목차 자체가 없는 홍보 안내문이다.</p>
+<div class="note"><b>제목 판정의 부가 조건 (실전에서 발견)</b><br>
+· <b>한 줄일 것</b> — <code>"1) 예산 소진 시\n2) 한도액 초과 시\n3) 중량 초과분"</code> 같은 여러 줄 목록이 제목으로 오인되는 사고가 있었다(2026-08-20 수정)<br>
+· <b>50자 미만</b>(승격 마커는 60자) — 긴 문장은 제목이 아니다<br>
+· 승격 모드에서는 채택된 마커 <b>외의 마커는 전부 내용</b>으로 취급(B2)</div>
+
+<h2>5. 유형별 규칙 요약</h2>
+<table>
+<tr><th style="width:16%">항목</th><th style="width:42%"><span class="badge bA">A형</span> 공단지원사업</th><th><span class="badge bB">B형</span> 유관기관지원사업</th></tr>
+<tr><td>웹 콘텐츠</td><td>본문 HTML — 대개 표지(중앙값 300자)<br><b>R1</b> 300자 미만 + 첨부 있으면 스킵</td><td>개요 <code>bizOutlCn</code> — 실질 요약(수백 자)<br><b>기본 포함</b>, 신청방법·문의처·원문URL을 덧붙임</td></tr>
+<tr><td>첨부</td><td>소상공인24 서버. 공고문·양식 혼재</td><td>기업마당 서버. <code>kind</code>로 <b>공고문/첨부(양식)</b> 구분됨</td></tr>
+<tr><td>경계 판정</td><td>1순위 고정 (숫자·①)</td><td><b>적응형</b> — 문서별 최상위 마커 승격</td></tr>
+<tr><td>중복 처리</td><td colspan="2">동일 이름 hwp/pdf → PDF만 / 문서 간 90%+ 유사 → 하나만(‘수정’ 우선) / 양식·서식 파일 → 파싱 스킵</td></tr>
+<tr><td>크기</td><td colspan="2">1,200자 초과 → □ 경계 분할 → 그래도 크면 줄(표는 행) 단위 강제 분할 / 200자 미만 조각은 앞에 병합 / 30자 미만 제거</td></tr>
+<tr><td>공통 포장</td><td colspan="2">모든 청크 = <b>메타헤더</b> + <b>(출처 &gt; 목차경로)</b> + 본문</td></tr>
+</table>
+
+<h2>6. 실제 청크 예시</h2>
+
+<h3><span class="badge bA">A형</span> 숫자 계층이 잡히는 전형 — 553 수출지원사업 통합공고</h3>
+<p>11페이지 통합공고에 16개 사업이 들어 있고, <code>① ② ③…</code> 단위로 잘려 <b>사업 하나 = 청크 하나</b>가 되었다(총 21청크).</p>
+<pre><span class="m">[공고 A:553 | 2026년 중소기업 수출지원사업 통합공고 | 소상공인시장진흥공단 | 대상: 소상공인 | 접수: 2025-12-01 12:00 ~ 2026-12-31 18:00]</span>
+<span class="c">(첨부:2026년도_중소기업_수출지원사업_통합공고.pdf &gt; 2. 사업별 지원계획 &gt; ③ 수출컨소시엄)</span>
+<span class="h">③ 수출컨소시엄</span>
+□ 사업목적
+○ 중소기업 간 수출컨소시엄을 구성하여 해외전시회 및 수출상담회 참가 지원
+□ 지원규모 : 198억원, 1,500개사 내외
+□ 지원대상 : 「중소기업기본법」 제2조에 따른 중소기업
+□ 지원내용 및 방식
+。 개별 컨소시엄의 ①사전준비, ②현지 파견, ③사후관리 3단계로 구성된
+   해외시장개척 활동의 공통비용 70% 이내 지원
+| 사전준비(1단계) |
+| --- |
+| 바이어 사전 발굴, 해외마케팅 및 홍보 등 |
+□ 신청·접수 : 중소기업 해외전시포탈 누리집(www.sme-expo.go.kr)
+□ 문의처 : 중소기업중앙회 통상정책실 (02-2124-3291)</pre>
+<div class="tip">주황색 = 메타헤더(모든 청크에 반복), 파란색 = 출처·목차 경로, 초록색 = 채택된 경계.
+표는 DP가 병합셀을 풀어준 markdown 그대로 포함되어, 잘려도 각 행이 자기 맥락을 갖는다.</div>
+
+<h3><span class="badge bB">B형</span> 개요 청크 — 포항시 AI라이브커머스</h3>
+<p>첨부가 파싱되지 않은 공고도 개요만으로 <b>1청크</b>가 만들어져 검색 대상이 된다. 개요에 없는 신청방법·문의처·원문 링크를 메타에서 덧붙인다.</p>
+<pre><span class="m">[공고 B:PBLN_000000000125537 | [경북] 포항시 2026년 AI라이브커머스 지원기업 추가 모집 공고(온라인 판로 지원사업) | 경상북도 | 경상북도경제진흥원 | 대상: 중소기업 | 분야: 내수 | 접수: 2026-08-18 ~ 2026-08-25]</span>
+<span class="c">(개요)</span>
+포항시와 경상북도경제진흥원은 포항시 소재 소상공인 및 중소기업의 디지털 전환 및 온라인 시장
+경쟁력 강화 지원을 위해 아래와 같이 「AI라이브커머스 지원사업」을 추진하오니 …
+☞ 포항시 소재 중ㆍ소상공인 중 라이브커머스 및 온라인 판로 확대를 희망하는 통신판매업신고증 보유 기업
+☞ AI 쇼호스트 활용 라이브커머스 방송 제작 및 판매 지원
+※ 1개사 기준 5회, 총 100시간 정도 방송 지원
+신청방법: 이메일 접수 (jhrin5199@gepa.kr)
+문의처: 경상북도경제진흥원 마케팅팀 054-470-8574
+원문: https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=PBLN_000000000125537</pre>
+
+<h3><span class="badge bB">B형</span> 마커 승격 사례 — 제주시 1인 소상공인 출산급여</h3>
+<p>숫자·① 제목이 없어 <b>□가 경계로 승격</b>된 문서. 승격이 없었다면 통짜 1청크가 되었을 것이다.</p>
+<pre><span class="m">[공고 B:PBLN_000000000117805 | [제주] 제주시 2026년 1인 소상공인 출산급여 지원 사업 공고 | 제주특별자치도 | 기초자치단체 | 대상: 소상공인 | 분야: 경영 | 접수: 예산 소진시까지]</span>
+<span class="c">(첨부:2026년도 1인 소상공인 출산급여 지원 사업 공고(제주시).hwp &gt; □ 확인서 발급 절차)</span>
+<span class="h">□ 확인서 발급 절차(반드시 순서대로 진행)</span>
+STEP 01 온라인 신청서 작성 → STEP 02 제출자료 확인 → STEP 03 진행상황 조회 …
+□ 신청대상: 사업자등록이 된 개인사업자, 법인사업자
+□ 발급기준: 업종별 직전 3년 평균매출액과 …</pre>
+
+<h2>7. 실측 결과</h2>
+<table>
+<tr><th style="width:26%">지표</th><th style="width:22%"><span class="badge bA">A형</span></th><th style="width:22%"><span class="badge bB">B형</span></th><th>비고</th></tr>
+<tr><td>공고 수</td><td>55건</td><td>587건</td><td></td></tr>
+<tr><td>총 청크</td><td>1,100</td><td>1,194</td><td></td></tr>
+<tr><td>청크 크기 중앙값</td><td>987자</td><td>536자</td><td>B형은 개요 1청크짜리가 많아 작음</td></tr>
+<tr><td>최대 청크</td><td>4,591자</td><td>5,452자</td><td>줄바꿈 없는 초장문 문단 — 더 자르면 문장이 깨짐</td></tr>
+<tr><td>2,000자 초과</td><td>15개</td><td>5개</td><td>임베딩 한도(8k토큰)의 절반 이하라 허용</td></tr>
+<tr><td>출처 구성</td><td>웹본문 26 / 첨부 1,074</td><td>개요 586 / 첨부 606</td><td>A형은 알맹이가 첨부에, B형은 개요도 실질</td></tr>
+<tr><td>마커 승격 발동</td><td>0건</td><td>6개 문서(□)</td><td>설계대로 B형에만 작동</td></tr>
+</table>
+
+<h2>8. RFP 요구사항과의 대응</h2>
+<table>
+<tr><th style="width:16%">요구 조항</th><th style="width:44%">원문 요지</th><th>구현</th></tr>
+<tr><td>DAR-007-02</td><td>"소상공인24 공고문은 <b>지원 대상·지원 내용·신청 조건 등 목차 항목 단위로 분할</b>하여 벡터DB 적재"</td><td>✅ 마커 기반 목차 단위 분할이 정확히 이에 해당</td></tr>
+<tr><td>DAR-007-02</td><td>"단순 글자 수 기반이 아닌 <b>문단·조항 등 의미 단위</b>로 정교하게 분할"</td><td>✅ 크기는 3순위 보조 기준으로만 사용</td></tr>
+<tr><td>DAR-007-05</td><td>"동일·유사 문서의 <b>중복 적재를 방지하는 Deduplication</b>"</td><td>✅ hwp/pdf 쌍 제거 + 90% 유사도 판정</td></tr>
+<tr><td>DAR-004-05</td><td>"<b>도메인 특성에 맞는</b> 의미 단위 분할(Chunking)"</td><td>✅ 한국 공문서 마커 관습을 활용한 적응형 판정</td></tr>
+</table>
+
+<div class="meta" style="margin-top:40px">코드: rag/chunking/chunk_a.py · chunk_b.py / 검수 뷰어: rag/chunking/review/*.html (청크 1개 = 카드 1장)</div>
+</div></body></html>

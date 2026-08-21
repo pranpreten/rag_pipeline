@@ -1,6 +1,18 @@
 # 수집/파싱 결과 데이터 (대용량, 재생성 가능)
 24_data_pulling/data/
 
+# 파싱 산출물 (원본 문서 + 파싱 결과)
+parsing/a/
+parsing/b/
+parsing/d/
+
+# 청킹 산출물
+chunking/out/
+chunking/review/
+
+# 임베딩/적재 로그
+embed_load/logs/
+
 # Python
 __pycache__/
 *.pyc

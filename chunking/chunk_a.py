@@ -38,7 +38,9 @@ OUT = BASE / "out/a"
 REVIEW = BASE / "review"
 LIMIT = 1200
 
-RE_L1 = re.compile(r"^\s*\d{1,2}\.\s")
+RE_L1 = re.compile(r"^\s*\d{1,2}\.\s")                    # "1. 사업개요"
+RE_L1_NODOT = re.compile(r"^\s*\d{1,2}\s+\S{1,25}$")       # "1 사업개요" (점 없는 스타일)
+RE_L1_ROMAN = re.compile(r"^\s*([IVX]{1,4}|[Ⅰ-Ⅻ])[.)]?\s+\S")  # "I. 찾아가는" / "Ⅱ. 무료법률"
 RE_L2 = re.compile(r"^\s*[①-⑳]")
 
 
@@ -78,12 +80,15 @@ def grams(s, n=8):
 # ── DP elements 기반 섹션 청킹 (R7~R10) ──────────────────────
 def boundary_level(e):
     t = e["content"]["text"].strip()
-    if re.match(r"^[□◦☞※<]", t):
+    if re.match(r"^[□◦☞※<\[]", t):
         return 0
     short = len(t) < 50
-    if RE_L1.match(t) and (e["category"] == "heading1" or short):
+    is_head = e["category"] == "heading1"
+    if (RE_L1.match(t) or RE_L1_ROMAN.match(t)) and (is_head or short):
         return 1
-    if RE_L2.match(t) and (e["category"] == "heading1" or short):
+    if RE_L1_NODOT.match(t) and is_head:   # 점 없는 숫자제목은 DP가 제목이라 할 때만 (오탐 방지)
+        return 1
+    if RE_L2.match(t) and (is_head or short):
         return 2
     return 0
 
@@ -93,10 +98,35 @@ def render(e):
             else e["content"]["text"]).strip()
 
 
+def hard_split(text, limit=LIMIT):
+    """□ 경계가 없어도 반드시 limit 이하로: 줄(표는 행) 단위로 눌러 담기.
+    줄 하나가 limit를 넘는 초장문(개행 없는 통짜 표 등)은 limit 크기로
+    가위질하되 100자씩 겹쳐(오버랩) 절단면의 문맥이 한쪽에는 온전히 남게 한다."""
+    if len(text) <= limit:
+        return [text]
+    parts, cur = [], ""
+    for line in text.split("\n"):
+        if len(line) > limit:              # 개행 없는 초장문 → 가위질(+오버랩)
+            if cur:
+                parts.append(cur)
+                cur = ""
+            step = limit - 100             # 100자씩 겹치며 전진 (임의 절단 보상)
+            parts.extend(line[i:i + limit] for i in range(0, len(line), step))
+            continue
+        if len(cur) + len(line) > limit and cur:
+            parts.append(cur)
+            cur = line
+        else:
+            cur += ("\n" if cur else "") + line
+    if cur:
+        parts.append(cur)
+    return parts
+
+
 def size_split(text, limit=LIMIT):
     if len(text) <= limit:
         return [text]
-    pieces = re.split(r"\n(?=□)", text)
+    pieces = re.split(r"\n(?=□)", text)          # 1차: □ 항목 경계
     parts, cur = [], ""
     for p in pieces:
         if len(cur) + len(p) > limit and cur:
@@ -106,7 +136,21 @@ def size_split(text, limit=LIMIT):
             cur += ("\n" if cur else "") + p
     if cur:
         parts.append(cur)
-    return parts
+    out = []
+    for p in parts:                               # 2차: 그래도 크면 줄 단위 강제 분할
+        out.extend(hard_split(p, limit))
+    return out
+
+
+def merge_small(pieces, min_chars=200, limit=LIMIT):
+    """너무 잘게 난 조각(제목 한 줄 수준)은 앞 조각에 붙임."""
+    merged = []
+    for sec, t in pieces:
+        if merged and len(t) < min_chars and len(merged[-1][1]) + len(t) < limit + 300:
+            merged[-1] = (merged[-1][0], merged[-1][1] + "\n" + t)
+        else:
+            merged.append((sec, t))
+    return merged
 
 
 def chunk_elements(els, source_label):
@@ -114,18 +158,23 @@ def chunk_elements(els, source_label):
     n_bound = sum(1 for e in els if boundary_level(e))
     out = []
     if n_bound < 2:
-        # 안전망: 구조 없는 문서(편람·매뉴얼) → 문단 뭉치기
+        # 안전망: 구조 없는 문서(편람·매뉴얼·표덤프) → 문단 뭉치기
         paras = [render(e) for e in els if render(e)]
         cur = ""
         for p in paras:
-            if len(cur) + len(p) > 1000 and cur:
+            if len(p) > LIMIT:                    # 거대 단일 요소(대형 표)는 행 단위 분할
+                if cur:
+                    out.append(("", cur))
+                    cur = ""
+                out.extend(("", piece) for piece in hard_split(p))
+            elif len(cur) + len(p) > 1000 and cur:
                 out.append(("", cur))
                 cur = p
             else:
                 cur += ("\n" if cur else "") + p
         if cur:
             out.append(("", cur))
-        return out, "문단뭉치기"
+        return merge_small(out), "문단뭉치기"
     sections, path, buf = [], ["머리말"], []
 
     def flush():
@@ -148,7 +197,7 @@ def chunk_elements(els, source_label):
     for sec_path, text in sections:
         for part in size_split(text):
             out.append((sec_path, part))
-    return out, "섹션분할"
+    return merge_small(out), "섹션분할"
 
 
 # ── 공고 1건 처리 ────────────────────────────────────────────
@@ -165,13 +214,30 @@ def chunk_sn(sn):
                        "n_chars": len(text),
                        "text": f"{header}\n({label})\n{text.strip()}"})
 
-    # 첨부 DP 결과 수집
-    attach_texts = []
+    # 첨부 DP 결과 수집 (+ 같은 공고 안의 중복 문서 제거 — 예: 662의 hwp수정본/pdf원본)
     parse_dir = PARSE / sn
-    docs = sorted(parse_dir.glob("*/raw.json")) if parse_dir.is_dir() else []
-    for rawp in docs:
+    loaded = []
+    for rawp in (sorted(parse_dir.glob("*/raw.json")) if parse_dir.is_dir() else []):
         d = json.loads(rawp.read_text(encoding="utf-8"))
-        attach_texts.append(d.get("content", {}).get("text") or "")
+        loaded.append([rawp, d, d.get("content", {}).get("text") or ""])
+    docs = []
+    for item in loaded:
+        dup_of = None
+        g_new = grams(norm(item[2]))
+        for kept in docs:
+            g_old = grams(norm(kept[2]))
+            inter = len(g_new & g_old)
+            if g_new and g_old and inter / min(len(g_new), len(g_old)) >= 0.9:
+                dup_of = kept
+                break
+        if dup_of is None:
+            docs.append(item)
+        elif "수정" in item[0].parent.name and "수정" not in dup_of[0].parent.name:
+            notes.append(f"중복 문서 교체: '{dup_of[0].parent.name}' → 수정본 '{item[0].parent.name}' 사용")
+            docs[docs.index(dup_of)] = item
+        else:
+            notes.append(f"중복 문서 스킵: '{item[0].parent.name}' ('{dup_of[0].parent.name}'과 90%+ 동일)")
+    attach_texts = [t for _, _, t in docs]
 
     # 웹 본문: R1(300자) + R3(첨부 커버리지 90%)
     body_path = DATA / f"a_html/{sn}.html"
@@ -193,9 +259,8 @@ def chunk_sn(sn):
         notes.append(f"웹본문 스킵 — {why}")
 
     # 첨부 청킹
-    for rawp in docs:
+    for rawp, d, _t in docs:
         fname = rawp.parent.name
-        d = json.loads(rawp.read_text(encoding="utf-8"))
         pieces, mode = chunk_elements(d.get("elements", []), fname)
         notes.append(f"첨부 '{fname}' → {mode}, {len(pieces)}조각")
         for section, text in pieces:
