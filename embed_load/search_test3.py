@@ -31,7 +31,7 @@ CACHE = BASE / "bm25_cache.pkl"
 EMB_URLS = ["https://api.upstage.ai/v1/embeddings",
             "https://api.upstage.ai/v1/solar/embeddings"]
 EMB_MODEL = "solar-embedding-2-query"
-DB = dict(host="localhost", port=5432, dbname="postgres",
+DB = dict(host="localhost", port=5433, dbname="postgres",
           user="postgres", password="postgres")
 TOPK = 10
 RRF_K = 60

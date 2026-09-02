@@ -1,0 +1,157 @@
+================================================================
+ RAG 재구축 — 실행 순서 (2026-08-28)
+ 목적: 도장(수정 감지) 방식 교체 + 깨끗한 기준선 재구축
+ * collect_sbiz24.py 는 이미 수정 완료 (백업: collect_sbiz24.py.bak)
+ * 남기는 것: data\*_attach (첨부 410MB), parsing\ (파싱결과 8,376페이지)
+   → 이 둘만 남기면 파싱 재과금 0
+================================================================
+
+[0] 현재 인덱스 확인 — DataGrip(localhost:5433). 재생성 판단용
+----------------------------------------------------------------
+SELECT indexname, indexdef FROM pg_indexes WHERE schemaname='rag' ORDER BY 1;
+
+  → 2026-08-28 확인 결과:
+     trigram 인덱스 없음                                   OK
+     ix_chunk_bm25 가 (chunk_id, chunk_text) 단순형        문제
+       확정본은 (chunk_id, chunk_text, domain, expired)
+       expired 가 빠져 있어 만료 필터가 인덱스 밖에서 걸림
+       → [2]의 재생성으로 해결됨
+     보조 인덱스 3개(domain/doc/meta)는 config에서 제거함
+       쓰는 쿼리가 없어 적재만 느리게 함 (2026-08-28 정리)
+
+
+[1] 파일 삭제 — cmd
+----------------------------------------------------------------
+cd C:\Users\USER\bigdata_sbiz\rag\24_data_pulling\data
+del state.json announcements.jsonl
+rmdir /s /q a_detail b_detail c_detail d_detail a_html d_html
+
+cd C:\Users\USER\bigdata_sbiz\rag\chunking
+rmdir /s /q out review
+
+cd C:\Users\USER\bigdata_sbiz\rag\embed_load
+del bm25_cache.pkl eval_results.json
+
+  ★ 절대 지우지 말 것
+     data\a_attach   data\b_attach   data\d_attach     (첨부 실물)
+     parsing\a       parsing\b       parsing\d         (파싱 결과)
+
+
+[2] DB 재생성 — DataGrip(localhost:5433)
+----------------------------------------------------------------
+DROP SCHEMA rag CASCADE;
+
+  그다음 rag\config\ 의 SQL을 순서대로 실행 (파일 열어서 실행)
+    01_extensions.sql     확장 (vector, pg_search)
+    02_schema_tables.sql  스키마 + 테이블 2개
+    03_indexes.sql        HNSW + BM25 + 보조 인덱스
+    04_functions.sql      replace_document()
+
+  ※ 한 파일씩 실행할 것 (앞이 실패하면 뒤가 안 돎)
+  ※ 03에서 shared memory 부족 오류가 나면 먼저 실행:
+       SET max_parallel_maintenance_workers = 0;
+
+  검증: 05_verify.sql 의 ①~⑤ 실행
+    ① 확장     vector, pg_search 두 줄
+    ② 테이블   chunk, document
+    ③ 인덱스   총 5줄
+               ix_chunk_bm25 / ix_chunk_hnsw          (우리가 만든 것)
+               chunk_pkey / document_pkey / uq_chunk  (제약이 자동 생성)
+    ④ 함수     replace_document
+    ⑤ 토크나이저  형태소 배열이 나오면 정상
+
+
+[3] 수집 — 먼저 5건만 (도장 형태 확인)
+----------------------------------------------------------------
+cd C:\Users\USER\bigdata_sbiz\rag\24_data_pulling
+python collect_sbiz24.py --limit 5
+
+  data\state.json 을 열어서 도장 형태 확인:
+    A/B/D형 →  "2026-08-25T14:57:09"   (수정일시 · 날짜 모양)
+    C형     →  "b5c3d5e6108b64c2"      (16자 해시)
+
+  ★ 여기서 날짜가 예전처럼 등록일시로만 보이면 멈추고 알릴 것
+
+
+[4] 수집 — 전체
+----------------------------------------------------------------
+python collect_sbiz24.py
+
+  ※ --all 절대 금지 (마감 공고까지 받아옴)
+  로그: "상세 완료 — 신규·변경 N, 변화없음 0, 실패 0"
+        (state.json 을 지웠으니 전부 '신규·변경'이 정상)
+  약 10분. 첨부는 이름+크기 비교로 스킵되므로 재다운로드 없음
+
+
+[5] 파싱 — 전부 스킵되어야 정상 (과금 0)
+----------------------------------------------------------------
+cd ..\parsing
+python parse_a.py --all
+python parse_b.py --all
+python parse_d.py --all
+
+  ★ 로그가 "이미 파싱됨" 위주여야 함
+    "DP 파싱:" 이 대량으로 뜨면 parsing 폴더가 지워진 것 → 즉시 중단
+  ※ C형은 첨부가 없어 파싱 단계 자체가 없음
+
+
+[6] 청킹 — 로컬 계산, 무료
+----------------------------------------------------------------
+cd ..\chunking
+python chunk_a.py --all
+python chunk_b.py --all
+python chunk_c.py --all
+python chunk_d.py --all
+
+
+[7] 임베딩·적재 — 여기가 과금 구간
+----------------------------------------------------------------
+cd ..\embed_load
+python embed_load_a.py --all
+python embed_load_b.py --all
+python embed_load_c.py --all
+python embed_load_d.py --all
+
+  DB를 비웠으니 전부 신규 적재. "이미 적재됨"이 뜨면 안 됨
+  약 15분
+
+
+[8] 만료 처리 — 이번엔 대상 0건이 정상
+----------------------------------------------------------------
+python expire_docs.py --dry-run
+
+  state.json 과 announcements.jsonl 을 같은 실행에서 새로 만들었으므로
+  만료 대상이 0건이어야 정상. 0건이면 실제 실행은 생략해도 됨
+
+
+[9] 검증 — DataGrip
+----------------------------------------------------------------
+-- 유형별 문서·청크 수
+SELECT left(d.document_id,1) AS 유형,
+       count(DISTINCT d.document_id) AS 문서수,
+       count(c.chunk_id) AS 청크수
+FROM rag.document d JOIN rag.chunk c ON c.document_id=d.document_id
+GROUP BY 1 ORDER BY 1;
+
+-- 건강검진: 둘 다 0이어야 함
+SELECT count(*) FILTER (WHERE embedding IS NULL) AS 벡터누락,
+       count(*) FILTER (WHERE length(chunk_text) < 30) AS 껍데기
+FROM rag.chunk;
+
+-- BM25 스모크 테스트
+SELECT d.title, pdb.score(c.chunk_id) AS bm25
+FROM rag.chunk c JOIN rag.document d USING (document_id)
+WHERE c.chunk_text @@@ '보증료 지원' AND NOT c.expired
+ORDER BY bm25 DESC LIMIT 5;
+
+  ★ 최종 대조: [4]의 수집 건수 = 문서수 합계 여야 함
+    (건수는 8/25의 871건과 다를 것 — 신규 등록·마감 반영되므로 정상)
+
+
+================================================================
+ 중단 신호 — 아래가 보이면 멈추고 알릴 것
+----------------------------------------------------------------
+ [3]  state.json 도장이 등록일시(regDt) 형태로만 보임
+ [5]  "DP 파싱:" 이 대량 발생 (parsing 폴더 유실)
+ [7]  "이미 적재됨 — 건너뜀" 이 발생 (DB가 안 비워짐)
+================================================================

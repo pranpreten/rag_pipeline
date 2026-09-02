@@ -4,7 +4,7 @@
 ------------------------------------------------------------------------------
 입력:  ../24_data_pulling/data/c_detail/{sn}.json   (→ document 행)
        ../chunking/out/c/chunks_C{sn}.jsonl          (→ chunk 행, 상품당 1개)
-출력:  DB (localhost:5432/postgres, rag.document 1행 + rag.chunk 1행)
+출력:  DB (localhost:5433/postgres · ParadeDB, rag.document 1행 + rag.chunk 1행)
 
 C형 특이사항:
   - 파싱 단계 없음 → doc_meta에 dp_원본 포인터도 없음
@@ -31,11 +31,12 @@ BASE = Path(__file__).resolve().parent            # rag/embed_load
 RAG = BASE.parent
 DATA = RAG / "24_data_pulling/data"
 CHUNKS = RAG / "chunking/out/c"
+STATE = RAG / "24_data_pulling/data/state.json"   # 수집 도장 장부 (document_id → 수정일시)
 
 EMB_URLS = ["https://api.upstage.ai/v1/embeddings",
             "https://api.upstage.ai/v1/solar/embeddings"]  # 구버전 경로 폴백
 EMB_MODEL = "solar-embedding-2-passage"   # 적재는 passage (질문 검색은 -query)
-DB = dict(host="localhost", port=5432, dbname="postgres",
+DB = dict(host="localhost", port=5433, dbname="postgres",
           user="postgres", password="postgres")
 
 BATCH = 32          # 임베딩 API 1회 호출당 청크 수
@@ -97,16 +98,30 @@ def clean(meta, key):
     return v if v and v != "-" else None
 
 
-def load_one(sn, key, conn, force=False):
+def load_one(sn, key, conn, stamps, force=False):
     """상품 1건: 청크 읽기 → 임베딩 → document 1행 + chunk 1행 적재.
     이미 적재돼 있으면 건너뜀(이어받기). force=True면 교체."""
     doc_id = f"C:{sn}"
+    stamp = stamps.get(doc_id)          # 이번 수집본의 도장(수정일시)
     if not force:
         with conn.cursor() as cur:
-            cur.execute("SELECT count(*) FROM rag.chunk WHERE document_id = %s", (doc_id,))
-            if cur.fetchone()[0] > 0:
-                print(f"[C:{sn}] 이미 적재됨 — 건너뜀")
+            cur.execute("""SELECT (SELECT count(*) FROM rag.chunk WHERE document_id = %s),
+                                  (SELECT doc_meta->>'수집도장' FROM rag.document WHERE document_id = %s)""",
+                        (doc_id, doc_id))
+            n_db, db_stamp = cur.fetchone()
+        if n_db:
+            if db_stamp == stamp or not stamp:          # 도장 같음(또는 도장 정보 없음) → 기존 동작
+                print(f"[{doc_id}] 이미 적재됨 — 건너뜀")
                 return 0
+            if db_stamp is None:                        # 이행기: 옛 적재분엔 도장이 없음 → 기록만
+                with conn, conn.cursor() as cur:
+                    cur.execute("""UPDATE rag.document
+                                   SET doc_meta = doc_meta || jsonb_build_object('수집도장', %s)
+                                   WHERE document_id = %s""", (stamp, doc_id))
+                print(f"[{doc_id}] 이미 적재됨 — 도장 기록만")
+                return 0
+            print(f"[{doc_id}] 수집 도장 변경({db_stamp} → {stamp}) — 자동 교체")
+            force = True
     meta = json.loads((DATA / f"c_detail/{sn}.json").read_text(encoding="utf-8"))
     cpath = CHUNKS / f"chunks_C{sn}.jsonl"
     if not cpath.exists():
@@ -129,20 +144,40 @@ def load_one(sn, key, conn, force=False):
                 "금리구분": clean(meta, "irTypeVl"),
                 "한도_만원": clean(meta, "loanLimitVl"),
                 "운영기한": clean(meta, "gdsOperPdCn"),
+                "소득기준": clean(meta, "earnInfoCn"),
+                "신용조건": clean(meta, "crdtScrCn"),
+                "연령": clean(meta, "ageVl"),
+                "특이사항": clean(meta, "excptnMttr"),
+                "상환방법": clean(meta, "rpmtMthdCn"),
+                "총대출기간_년": clean(meta, "totalLoanPdCn"),
+                "중도상환수수료": clean(meta, "mdwRpmtFeeCn"),
+                "대출부대비용": clean(meta, "loanIntCstCn"),
+                "연체이자율": clean(meta, "odIntRtVl"),
+                "우대조건": clean(meta, "pfIrCndCn"),
+                "신청방법": clean(meta, "joinMthdCn"),
+                "기타참고": clean(meta, "etcRfrncMttrCn"),
                 "문의처": clean(meta, "rfrnMttr"),
                 "관련사이트": clean(meta, "rltnSiteAddr")}
     doc_meta = {k: v for k, v in doc_meta.items() if v}
 
+    if stamp:
+        doc_meta["수집도장"] = stamp
+
     with conn, conn.cursor() as cur:
+        if force:                                        # 교체: 옛 청크 삭제 + version+1
+            cur.execute("SELECT rag.replace_document(%s)", (doc_id,))
         cur.execute("""
-            INSERT INTO rag.document (document_id, domain, title, source_url, doc_meta)
-            VALUES (%s, 'notice', %s, %s, %s)
-            ON CONFLICT (document_id) DO NOTHING
+            INSERT INTO rag.document (document_id, domain, title, source_url, doc_meta, raw_json)
+            VALUES (%s, 'notice', %s, %s, %s, %s)
+            ON CONFLICT (document_id) DO UPDATE
+            SET title = EXCLUDED.title, source_url = EXCLUDED.source_url,
+                doc_meta = EXCLUDED.doc_meta, raw_json = EXCLUDED.raw_json,
+                updated_at = now()
         """, (doc_id, clean(meta, "fncGdsNm"),
               f"https://www.sbiz24.kr/#/loanProduct/{sn}",
-              json.dumps(doc_meta, ensure_ascii=False)))
-        if cur.rowcount == 0:
-            cur.execute("SELECT rag.replace_document(%s)", (doc_id,))
+              json.dumps(doc_meta, ensure_ascii=False),
+              json.dumps(meta, ensure_ascii=False)
+              ))
         rows = [(f"C{sn}_c{c['chunk_index']:03d}", doc_id, c["chunk_index"],
                  c["text"],
                  json.dumps({"source": c["source"], "section": c["section"]}, ensure_ascii=False),
@@ -175,11 +210,12 @@ def main():
 
     key = load_key()
     conn = psycopg2.connect(**DB)
+    stamps = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
     total, failed = 0, []
     try:
         for sn in targets:
             try:
-                total += load_one(sn, key, conn, force=args.force)
+                total += load_one(sn, key, conn, stamps, force=args.force)
             except Exception as e:
                 conn.rollback()
                 failed.append((sn, str(e)[:120]))

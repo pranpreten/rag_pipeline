@@ -23,7 +23,7 @@ RAG = BASE.parent
 EMB_URLS = ["https://api.upstage.ai/v1/embeddings",
             "https://api.upstage.ai/v1/solar/embeddings"]
 EMB_MODEL = "solar-embedding-2-query"
-DB = dict(host="localhost", port=5432, dbname="postgres",
+DB = dict(host="localhost", port=5433, dbname="postgres",
           user="postgres", password="postgres")
 TOPK = 10     # 차선별 후보 수
 TOPN = 5      # 최종 결과 수

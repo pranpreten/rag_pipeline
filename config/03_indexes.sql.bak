@@ -1,0 +1,31 @@
+-- =====================================================================
+-- 03. 인덱스 — 검색의 두 지름길(HNSW·BM25) + 보조 인덱스
+--     데이터를 먼저 적재한 뒤 만들면 더 빠르지만, 빈 테이블에 만들어도 무방
+-- =====================================================================
+
+-- ── ① 벡터 검색 (HNSW, 코사인) ──────────────────────────────────────
+-- 유효 문서만 대상(partial index) → 검색 쿼리에 WHERE NOT expired 가 있어야 이 인덱스를 탐
+-- ※ 컨테이너 공유메모리 부족으로 실패하면 아래 SET 한 줄 먼저 실행 (병렬 빌드 끔)
+--    SET max_parallel_maintenance_workers = 0;
+CREATE INDEX IF NOT EXISTS ix_chunk_hnsw
+    ON rag.chunk USING hnsw (embedding vector_cosine_ops)
+    WITH (m = 16, ef_construction = 64)
+    WHERE NOT expired;
+
+-- ── ② 키워드 검색 (BM25 역색인, 한국어 형태소) ──────────────────────
+-- 사용법: WHERE chunk_text @@@ '검색어' ORDER BY pdb.score(chunk_id) DESC LIMIT k
+-- domain은 varchar라 columnar 자동 적용이 안 됨 → literal 명시 (필터 푸시다운용)
+CREATE INDEX IF NOT EXISTS ix_chunk_bm25
+    ON rag.chunk
+    USING bm25 (chunk_id,
+                (chunk_text::pdb.lindera(korean)),
+                (domain::pdb.literal('columnar=true')),
+                expired)
+    WITH (key_field = 'chunk_id');
+
+-- ── ③ 보조 인덱스 (메타 필터·FK 조회) ───────────────────────────────
+CREATE INDEX IF NOT EXISTS ix_chunk_domain ON rag.chunk (domain) WHERE NOT expired;
+CREATE INDEX IF NOT EXISTS ix_chunk_doc    ON rag.chunk (document_id);
+CREATE INDEX IF NOT EXISTS ix_chunk_meta   ON rag.chunk USING gin (chunk_meta jsonb_path_ops);
+
+-- (참고) trigram 인덱스(ix_chunk_trgm)는 BM25 도입으로 폐기 — 만들지 않음

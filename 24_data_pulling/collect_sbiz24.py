@@ -26,6 +26,7 @@
   python collect_sbiz24.py --force        # 상태 무시하고 전부 다시
 """
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -138,13 +139,25 @@ def safe_name(name):
     return re.sub(r'[\\/:*?"<>|]', "_", name).strip() or "unnamed"
 
 
-def fetch_a_detail(session, sn, out, no_attach, prefix="a"):
+# ── 수정 감지용 "도장" ────────────────────────────────────────────
+# 목록 API는 mdfcnDt를 전 유형 100% null로 주므로(2026-08-26 실측) 상세 응답에서 떠야 한다.
+#   A/B/D : 상세의 mdfcnDt (없으면 regDt)
+#   C     : 날짜 필드가 아예 없어 응답 내용의 해시로 대체 (휘발성 필드가 없어 안전)
+def content_stamp(meta):
+    return hashlib.sha256(
+        json.dumps(meta, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def fetch_a_detail(session, sn, out, no_attach, prefix="a", old_stamp=None, force=False):
     """A형(공단)·D형(지방정부) 상세: 본문 HTML + 메타 + 첨부.
     두 유형은 같은 API를 쓰므로 prefix('a'/'d')로 저장 폴더만 구분."""
     res = post_json(session, f"/api/pbanc/{sn}", {})
     if not res or not res.get("result"):
-        return False
+        return False, None
     d = res["data"].get("default") or res["data"]
+    stamp = d.get("mdfcnDt") or d.get("regDt") or ""
+    if not force and old_stamp == stamp:
+        return True, stamp                  # 변화 없음 — 저장·첨부 생략
     html = d.pop("pbancDtlCn", "") or ""
     (out / f"{prefix}_html" / f"{sn}.html").write_text(html, encoding="utf-8")
     meta = nonnull(d)
@@ -152,7 +165,7 @@ def fetch_a_detail(session, sn, out, no_attach, prefix="a"):
         json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
 
     if no_attach:
-        return True
+        return True, stamp
     # 첨부파일: 신청양식(pbancdoc-{sn}) + 공고문(pbancdocView-{sn}) 두 그룹
     files_meta = []
     for grp in (f"pbancdoc-{sn}", f"pbancdocView-{sn}"):
@@ -184,26 +197,33 @@ def fetch_a_detail(session, sn, out, no_attach, prefix="a"):
             except requests.RequestException as e:
                 print(f"    ! 첨부 실패 {f['fileNm']}: {e}")
             time.sleep(SLEEP)
-    return True
+    return True, stamp
 
 
-def fetch_c_detail(session, sn, out):
+def fetch_c_detail(session, sn, out, old_stamp=None, force=False):
     """C형(대출상품): 금리·한도·대상 등 구조화 필드 저장 (본문 HTML/첨부 없음)."""
     res = post_json(session, f"/api/loanProduct/{sn}", {})
     if not res or not res.get("result"):
-        return False
+        return False, None
     d = res["data"].get("default") or res["data"]
+    meta = nonnull(d)
+    stamp = content_stamp(meta)             # C형: 날짜가 없어 내용 해시로 판정
+    if not force and old_stamp == stamp:
+        return True, stamp                  # 변화 없음 — 저장 생략
     (out / "c_detail" / f"{sn}.json").write_text(
-        json.dumps(nonnull(d), ensure_ascii=False, indent=2), encoding="utf-8")
-    return True
+        json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    return True, stamp
 
 
-def fetch_b_detail(session, pbanc_id, out):
+def fetch_b_detail(session, pbanc_id, out, old_stamp=None, force=False):
     """B형(유관기관/기업마당): 개요 + 원문 URL + 첨부 URL 목록만 저장."""
     res = post_json(session, f"/api/exltdPbanc/{pbanc_id}", {})
     if not res or not res.get("result"):
-        return False
+        return False, None
     d = res["data"].get("default") or res["data"]
+    stamp = d.get("mdfcnDt") or d.get("regDt") or ""
+    if not force and old_stamp == stamp:
+        return True, stamp                  # 변화 없음 — 저장 생략
     meta = nonnull(d)
     # 첨부는 두 필드로 나뉘어 있음 — 둘 다 수집해야 함
     #   txtOtptFileNm/txtFilePathNm     = 공고문 본체 (알맹이!)
@@ -219,7 +239,7 @@ def fetch_b_detail(session, pbanc_id, out):
     meta["attachments"] = atts
     (out / "b_detail" / f"{pbanc_id}.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-    return True
+    return True, stamp
 
 
 def download_b_attachments(session, out):
@@ -312,37 +332,39 @@ def main():
     ok = skip = fail = 0
     for i, it in enumerate(items, 1):
         key = it["key"]
-        stamp = it.get("mdfcnDt") or it.get("regDt") or ""
-        if not args.force and state.get(key) == stamp:
-            skip += 1
-            continue
+        old = state.get(key)      # 장부의 옛 도장 (없으면 처음 보는 공고)
         g = it.get("pbancGubun")
         if g in ("A", "D") and it.get("pbancSn"):
             # A=공단 직접공고, D=지방정부사업 — 같은 상세 API(본문 HTML+첨부), 폴더는 분리
-            done = fetch_a_detail(session, it["pbancSn"], out, args.no_attach,
-                                  prefix=g.lower())
+            done, stamp = fetch_a_detail(session, it["pbancSn"], out, args.no_attach,
+                                         prefix=g.lower(), old_stamp=old, force=args.force)
         elif g == "C" and it.get("pbancSn"):
             # C=대출상품 — 전용 API(구조화 필드)
-            done = fetch_c_detail(session, it["pbancSn"], out)
+            done, stamp = fetch_c_detail(session, it["pbancSn"], out,
+                                         old_stamp=old, force=args.force)
         elif g == "B" and it.get("pbancId"):
             # B=유관기관(기업마당 연계)
-            done = fetch_b_detail(session, it["pbancId"], out)
+            done, stamp = fetch_b_detail(session, it["pbancId"], out,
+                                         old_stamp=old, force=args.force)
         else:
             print(f"  ? 알 수 없는 유형: {it.get('key')} {str(it.get('pbancNm'))[:30]}")
-            done = False
+            done, stamp = False, None
         if done:
-            ok += 1
+            if stamp == old and not args.force:
+                skip += 1         # 도장 같음 = 내용 그대로
+            else:
+                ok += 1
             state[key] = stamp
         else:
             fail += 1
         if i % 20 == 0 or i == len(items):
-            print(f"  진행 {i}/{len(items)} (신규 {ok}, 스킵 {skip}, 실패 {fail})")
+            print(f"  진행 {i}/{len(items)} (신규·변경 {ok}, 변화없음 {skip}, 실패 {fail})")
             state_path.write_text(json.dumps(state, ensure_ascii=False, indent=1),
                                   encoding="utf-8")
         time.sleep(SLEEP)
 
     state_path.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"  상세 완료 — 신규 {ok}, 스킵(변경없음) {skip}, 실패 {fail}")
+    print(f"  상세 완료 — 신규·변경 {ok}, 변화없음 {skip}, 실패 {fail}")
 
     if not args.no_attach:
         print("[3/4] B형(유관기관) 첨부 다운로드")
