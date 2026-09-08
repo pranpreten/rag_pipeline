@@ -48,7 +48,7 @@ RE_L2 = re.compile(r"^\s*[①-⑳]")
 def build_header(sn):
     meta = json.loads((DATA / f"a_detail/{sn}.json").read_text(encoding="utf-8"))
     rcpt = meta.get("rcptPd") or {}
-    parts = [f"공고 A:{sn}", meta.get("pbancNm", ""),
+    parts = [meta.get("pbancNm", ""),
              meta.get("bizMngSeCdNm", ""),
              f"대상: {meta.get('rcrtTypeCdNm', '')}",
              f"접수: {rcpt.get('from', '?')} ~ {rcpt.get('to', '?')}"]
@@ -58,6 +58,7 @@ def build_header(sn):
 # ── 웹 본문 정제 ─────────────────────────────────────────────
 def clean_html(path: Path):
     s = path.read_text(encoding="utf-8", errors="replace")
+    s = re.sub(r"<!--.*?-->", "", s, flags=re.S)
     s = re.sub(r"<(script|style)[^>]*>.*?</\1>", "", s, flags=re.S | re.I)
     s = re.sub(r"</t[dh]>", " | ", s, flags=re.I)
     s = re.sub(r"</tr>", "\n", s, flags=re.I)

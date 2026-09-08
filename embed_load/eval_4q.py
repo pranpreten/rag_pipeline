@@ -11,10 +11,9 @@ import psycopg2
 from pathlib import Path
 
 # ── 설정 ──────────────────────────────────────────────
-DB = dict(host="localhost", port=5433, dbname="postgres",
-          user="postgres", password="postgres")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # rag/settings.py (.env)
+from settings import DB, EMB_URL, load_key
 
-EMB_URL = "https://api.upstage.ai/v1/embeddings"
 EMB_MODEL = "solar-embedding-2-query"   # 질문용 모델 (문서 적재는 -passage — 섞으면 순위 뭉개짐)
 
 # (유형, 벡터용 자연어 질문, BM25용 키워드) — 여기만 고치면 다른 질문으로 재실행 가능
@@ -48,22 +47,6 @@ GROUP BY d.document_id, d.title
 ORDER BY 점수 DESC
 LIMIT {CAND};
 """
-
-
-def load_key():
-    """UPSTAGE_API_KEY — 환경변수 → embed_load/.env → text2sql/app/.env 순으로 탐색."""
-    if os.environ.get("UPSTAGE_API_KEY"):
-        return os.environ["UPSTAGE_API_KEY"]
-    here = Path(__file__).resolve().parent            # .../rag/embed_load
-    candidates = (here / ".env",
-                  here.parent.parent / "text2sql" / "app" / ".env")
-    for envp in candidates:
-        if envp.exists():
-            for line in envp.read_text(encoding="utf-8").splitlines():
-                m = re.match(r"\s*UPSTAGE_API_KEY\s*=\s*(.+)\s*$", line)
-                if m:
-                    return m.group(1).strip().strip('"').strip("'")
-    sys.exit("UPSTAGE_API_KEY를 찾을 수 없습니다 (.env 확인)")
 
 
 def embed(key, question):

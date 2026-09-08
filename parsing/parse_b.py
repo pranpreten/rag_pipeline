@@ -24,9 +24,10 @@ from pathlib import Path
 
 import requests
 
-URL = "https://api.upstage.ai/v1/document-digitization"
 BASE = Path(__file__).resolve().parent          # rag/parsing
 RAG = BASE.parent                                # rag/
+sys.path.insert(0, str(RAG))                     # rag/settings.py — Upstage 설정 (.env)
+from settings import DP_URL as URL, load_key
 ATTACH = RAG / "24_data_pulling/data/b_attach"
 OUT = BASE / "b"
 PARSABLE = {".pdf", ".hwp", ".hwpx", ".docx", ".pptx", ".xlsx",
@@ -34,19 +35,6 @@ PARSABLE = {".pdf", ".hwp", ".hwpx", ".docx", ".pptx", ".xlsx",
 SLEEP_FILE = 0.8    # 파일 간 대기 (레이트리밋 예방)
 RETRY = 4           # 429/5xx 재시도 횟수
 RETRY_CODES = {429, 500, 502, 503, 504}
-
-
-def load_key():
-    import os
-    if os.environ.get("UPSTAGE_API_KEY"):
-        return os.environ["UPSTAGE_API_KEY"]
-    for envp in (BASE / ".env", RAG.parent / "text2sql/app/.env"):
-        if envp.exists():
-            for line in envp.read_text(encoding="utf-8").splitlines():
-                m = re.match(r"\s*UPSTAGE_API_KEY\s*=\s*(.+)\s*$", line)
-                if m:
-                    return m.group(1).strip().strip('"').strip("'")
-    sys.exit("UPSTAGE_API_KEY를 찾을 수 없습니다 (.env 확인)")
 
 
 def select_files(sn_dir: Path):

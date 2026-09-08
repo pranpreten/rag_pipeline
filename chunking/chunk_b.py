@@ -49,8 +49,7 @@ MARKERS = ["□", "○", "●", "▣", "■", "◇", "▶"]        # 승격 후�
 # ── 메타 → 헤더 ──────────────────────────────────────────────
 def build_header(sn):
     meta = json.loads((DATA / f"b_detail/{sn}.json").read_text(encoding="utf-8"))
-    parts = [f"공고 B:{sn}",
-             meta.get("linkPbancNm", ""),
+    parts = [meta.get("linkPbancNm", ""),
              meta.get("jrsdInstNm", ""),                       # 소관기관
              meta.get("linkFlfmtInstNm", ""),                  # 수행기관
              f"대상: {meta.get('sprtTrgtNm', '')}" if meta.get("sprtTrgtNm") else "",
@@ -62,6 +61,7 @@ def build_header(sn):
 # ── 웹 본문 정제 ─────────────────────────────────────────────
 def clean_html(src):
     s = src if isinstance(src, str) else src.read_text(encoding="utf-8", errors="replace")
+    s = re.sub(r"<!--.*?-->", "", s, flags=re.S)
     s = re.sub(r"<(script|style)[^>]*>.*?</\1>", "", s, flags=re.S | re.I)
     s = re.sub(r"</t[dh]>", " | ", s, flags=re.I)
     s = re.sub(r"</tr>", "\n", s, flags=re.I)

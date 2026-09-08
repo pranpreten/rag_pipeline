@@ -24,8 +24,8 @@ import psycopg2
 BASE = Path(__file__).resolve().parent            # rag/embed_load
 RAG = BASE.parent
 ANN = RAG / "24_data_pulling/data/announcements.jsonl"
-DB = dict(host="localhost", port=5433, dbname="postgres",
-          user="postgres", password="postgres")   # ParadeDB
+sys.path.insert(0, str(RAG))                     # rag/settings.py — DB·Upstage 설정 (.env)
+from settings import DB
 
 
 def live_ids():

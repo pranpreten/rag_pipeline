@@ -29,24 +29,9 @@ CHUNKS = RAG / "chunking/out/b"
 STATE = RAG / "24_data_pulling/data/state.json"   # 수집 도장 장부 (document_id → 수정일시)
 PARSED = RAG / "parsing/b"          # 첨부 파싱 결과 (--parsed-only 판정용)
 
-EMB_URLS = ["https://api.upstage.ai/v1/embeddings",
-            "https://api.upstage.ai/v1/solar/embeddings"]  # 구버전 경로 폴백
 EMB_MODEL = "solar-embedding-2-passage"   # 적재는 passage (질문 검색은 -query)
-DB = dict(host="localhost", port=5433, dbname="postgres",
-          user="postgres", password="postgres")
-
-
-def load_key():
-    import os
-    if os.environ.get("UPSTAGE_API_KEY"):
-        return os.environ["UPSTAGE_API_KEY"]
-    for envp in (BASE / ".env", RAG.parent / "text2sql/app/.env"):
-        if envp.exists():
-            for line in envp.read_text(encoding="utf-8").splitlines():
-                m = re.match(r"\s*UPSTAGE_API_KEY\s*=\s*(.+)\s*$", line)
-                if m:
-                    return m.group(1).strip().strip('"').strip("'")
-    sys.exit("UPSTAGE_API_KEY를 찾을 수 없습니다 (.env 확인)")
+sys.path.insert(0, str(RAG))                     # rag/settings.py — DB·Upstage 설정 (.env)
+from settings import DB, EMB_URLS, load_key
 
 
 BATCH = 32          # 임베딩 API 1회 호출당 청크 수

@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Airflow 구성도 — rag 파이프라인</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#fff; --ink:#1f2328; --mute:#6b7280; --line:#d0d7de;
+    --pc:#eef2f7; --docker:#e8f1fb; --docker-line:#5b8def;
+    --pdb:#fff4e5; --pdb-line:#e08a1e;
+    --af:#eaf7ee; --af-line:#3a9d5d;
+    --rag:#f3eefb; --rag-line:#8b5cf6;
+    --net:#fdeeee; --net-line:#d9534f;
+    --arrow:#374151;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif}
+  .wrap{max-width:1240px;margin:0 auto;padding:28px 20px 60px}
+  h1{font-size:24px;margin:0 0 6px}
+  .sub{color:var(--mute);margin:0 0 22px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:18px}
+  .card h2{font-size:17px;margin:0 0 10px}
+  .card p{margin:6px 0}
+  code{background:#f0f2f5;border-radius:4px;padding:1px 6px;font:13px/1.5 Consolas,"D2Coding",monospace}
+  pre{background:#f0f2f5;border-radius:8px;padding:12px 14px;overflow-x:auto;font:13px/1.55 Consolas,"D2Coding",monospace;margin:8px 0}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px}
+  .diagram{overflow-x:auto;padding:8px 0}
+  svg{display:block;min-width:900px;width:100%;height:auto}
+  svg text{font-family:"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;font-size:13px;fill:var(--ink)}
+  svg .t{font-size:15px;font-weight:700}
+  svg .s{font-size:12px;fill:var(--mute)}
+  svg .m{font-family:Consolas,"D2Coding",monospace;font-size:12px}
+  svg .lbl{font-size:12px;fill:var(--arrow);font-weight:600}
+  svg .box{stroke-width:1.5;rx:8}
+  svg .arrow{stroke:var(--arrow);stroke-width:1.8;fill:none;marker-end:url(#ah)}
+  svg .arrow2{stroke:var(--arrow);stroke-width:1.8;fill:none;marker-end:url(#ah);marker-start:url(#at)}
+  svg .dash{stroke-dasharray:6 4}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;color:var(--mute);font-size:13px;margin-top:6px}
+  .legend span::before{content:"";display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px;border:1.5px solid}
+  .l1::before{background:var(--docker);border-color:var(--docker-line)!important}
+  .l2::before{background:var(--pdb);border-color:var(--pdb-line)!important}
+  .l3::before{background:var(--af);border-color:var(--af-line)!important}
+  .l4::before{background:var(--rag);border-color:var(--rag-line)!important}
+  .l5::before{background:var(--net);border-color:var(--net-line)!important}
+  table{border-collapse:collapse;width:100%;font-size:14px}
+  th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+  th{background:#f0f2f5}
+  .ok{color:#1a7f37;font-weight:700}
+  .warn{color:#b35900;font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Airflow 구성도 — rag 파이프라인 오케스트레이션</h1>
+  <p class="sub">내 PC 한 대 안에서 Airflow · ParadeDB · rag 폴더가 어떻게 놓이고 서로 어떻게 부르는지. 2026-09-04 기준.</p>
+
+  <div class="card">
+    <h2>전체 그림</h2>
+    <div class="diagram">
+    <svg viewBox="0 0 1200 800" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="#374151"/>
+        </marker>
+        <marker id="at" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+          <path d="M10 0 L0 5 L10 10 z" fill="#374151"/>
+        </marker>
+      </defs>
+
+      <!-- 내 PC -->
+      <rect x="15" y="15" width="1170" height="650" class="box" fill="#eef2f7" stroke="#9aa5b1"/>
+      <text x="30" y="40" class="t">내 PC (Windows) — C:\Users\USER\bigdata_sbiz\</text>
+
+      <!-- 내가 쓰는 창 -->
+      <rect x="35" y="60" width="300" height="120" class="box" fill="#fff" stroke="#9aa5b1"/>
+      <text x="50" y="84" class="t">내가 쓰는 창</text>
+      <text x="50" y="110">🌐 브라우저  <tspan class="m">http://localhost:8080</tspan></text>
+      <text x="50" y="132">🛢 DataGrip  <tspan class="m">localhost:5433</tspan></text>
+      <text x="50" y="154">⌨ 터미널   <tspan class="m">python embed_load_a.py</tspan> (지금처럼)</text>
+
+      <!-- 폴더 -->
+      <rect x="35" y="200" width="300" height="340" class="box" fill="#f3eefb" stroke="#8b5cf6"/>
+      <text x="50" y="224" class="t">폴더 (파일은 여기 한 곳)</text>
+      <g class="m">
+        <text x="50" y="250">bigdata_sbiz/</text>
+        <text x="50" y="270">├─ rag/                ★ 원본 그대로</text>
+        <text x="50" y="290">│  ├─ settings.py      DB·URL 한 곳</text>
+        <text x="50" y="310">│  ├─ .env             주소·API키</text>
+        <text x="50" y="330">│  ├─ 24_data_pulling/ 수집 · data/</text>
+        <text x="50" y="350">│  ├─ parsing/         DP 결과</text>
+        <text x="50" y="370">│  ├─ chunking/        out/</text>
+        <text x="50" y="390">│  └─ embed_load/      적재·만료</text>
+        <text x="50" y="415">├─ airflow/            ★ 새 폴더</text>
+        <text x="50" y="435">│  ├─ docker-compose.yml</text>
+        <text x="50" y="455">│  ├─ .env  (host.docker.internal)</text>
+        <text x="50" y="475">│  └─ dags/sbiz_rag.py</text>
+        <text x="50" y="500">└─ text2sql/db_setup/</text>
+        <text x="50" y="518">     docker-compose.paradedb.yml</text>
+      </g>
+
+      <!-- Docker Desktop -->
+      <rect x="370" y="60" width="800" height="590" class="box" fill="#e8f1fb" stroke="#5b8def"/>
+      <text x="385" y="84" class="t">Docker Desktop</text>
+
+      <!-- compose 2: Airflow -->
+      <rect x="390" y="100" width="400" height="530" class="box" fill="#eaf7ee" stroke="#3a9d5d"/>
+      <text x="405" y="124" class="t">compose ② Airflow (새로 띄움)</text>
+      <text x="405" y="142" class="s">airflow/docker-compose.yml · 이미지 sbiz-airflow:local</text>
+
+      <rect x="405" y="155" width="180" height="58" rx="6" fill="#fff" stroke="#3a9d5d"/>
+      <text x="416" y="176" style="font-weight:700">sbiz-airflow-web</text>
+      <text x="416" y="194" class="s">api-server · UI · :8080</text>
+
+      <rect x="595" y="155" width="180" height="58" rx="6" fill="#fff" stroke="#3a9d5d"/>
+      <text x="606" y="176" style="font-weight:700">sbiz-airflow-dagproc</text>
+      <text x="606" y="194" class="s">dags/*.py → DAG 로 만듦</text>
+
+      <rect x="405" y="228" width="370" height="96" rx="6" fill="#fff" stroke="#3a9d5d" stroke-width="2"/>
+      <text x="416" y="250" style="font-weight:700">sbiz-airflow-scheduler   (LocalExecutor)</text>
+      <text x="416" y="270" class="s">"지금 돌릴 차례" 판단 + 그 자리에서 태스크 실행</text>
+      <text x="416" y="290" class="m">cd /opt/sbiz/rag/parsing &amp;&amp; python parse_a.py --all</text>
+      <text x="416" y="310" class="s">환경변수 RAG_DB_HOST 를 스크립트에 물려줌</text>
+
+      <rect x="405" y="340" width="180" height="58" rx="6" fill="#fff" stroke="#3a9d5d"/>
+      <text x="416" y="361" style="font-weight:700">sbiz-airflow-triggerer</text>
+      <text x="416" y="379" class="s">대기·센서 담당 (지금은 놀음)</text>
+
+      <rect x="595" y="340" width="180" height="58" rx="6" fill="#fff" stroke="#3a9d5d"/>
+      <text x="606" y="361" style="font-weight:700">sbiz-airflow-metadb</text>
+      <text x="606" y="379" class="s">postgres:16 · 자기 장부</text>
+
+      <rect x="595" y="408" width="180" height="46" rx="6" fill="#fff" stroke="#3a9d5d" class="dash"/>
+      <text x="606" y="427" style="font-weight:700">볼륨 airflow_metadb</text>
+      <text x="606" y="445" class="s">DAG 실행 이력</text>
+
+      <rect x="405" y="470" width="370" height="145" rx="6" fill="#f3eefb" stroke="#8b5cf6"/>
+      <text x="416" y="492" style="font-weight:700">바인드 마운트 (컨테이너 안에서 보이는 이름)</text>
+      <g class="m">
+        <text x="416" y="514">../rag   →  /opt/sbiz/rag       ★ 복사 아님</text>
+        <text x="416" y="534">./dags   →  /opt/airflow/dags</text>
+        <text x="416" y="554">./logs   →  /opt/airflow/logs</text>
+      </g>
+      <text x="416" y="580" class="s">컨테이너가 /opt/sbiz/rag 에 쓰면</text>
+      <text x="416" y="598" class="s">→ 내 PC 의 rag/ 에 그대로 써짐 (data/ parsing/ chunking/out/)</text>
+
+      <!-- compose 1: ParadeDB -->
+      <rect x="820" y="100" width="330" height="215" class="box" fill="#fff4e5" stroke="#e08a1e"/>
+      <text x="835" y="124" class="t">compose ① ParadeDB (이미 떠 있음)</text>
+      <text x="835" y="142" class="s">text2sql/db_setup/docker-compose.paradedb.yml</text>
+      <rect x="835" y="155" width="300" height="70" rx="6" fill="#fff" stroke="#e08a1e"/>
+      <text x="848" y="177" style="font-weight:700">sbiz-paradedb</text>
+      <text x="848" y="196" class="s">paradedb 16-v0.25.0 · pgvector · pg_search</text>
+      <text x="848" y="214" class="m">호스트 5433 → 컨테이너 5432</text>
+      <rect x="835" y="235" width="300" height="66" rx="6" fill="#fff" stroke="#e08a1e" class="dash"/>
+      <text x="848" y="257" style="font-weight:700">볼륨 pgdata_pdb</text>
+      <text x="848" y="276" class="s">rag.document 883 · rag.chunk 9,545 · HNSW · BM25</text>
+      <text x="848" y="293" class="s">우리 데이터. Airflow 와 무관하게 유지됨</text>
+
+      <!-- 주소 안내 -->
+      <rect x="820" y="340" width="330" height="125" class="box" fill="#fff" stroke="#9aa5b1"/>
+      <text x="835" y="364" class="t">같은 DB, 부르는 이름이 다르다</text>
+      <text x="835" y="388">터미널·DataGrip 에서   <tspan class="m">localhost:5433</tspan></text>
+      <text x="835" y="410">Airflow 컨테이너에서   <tspan class="m">host.docker.internal:5433</tspan></text>
+      <text x="835" y="435" class="s">컨테이너 안의 localhost 는 컨테이너 자기 자신.</text>
+      <text x="835" y="453" class="s">그래서 settings.py 가 주소를 바깥(.env·환경변수)에서 받음.</text>
+
+      <!-- 인터넷 (PC 밖) -->
+      <rect x="820" y="690" width="330" height="100" class="box" fill="#fdeeee" stroke="#d9534f"/>
+      <text x="835" y="714" class="t">인터넷 (PC 밖) — 스크립트가 직접 호출</text>
+      <rect x="835" y="727" width="145" height="52" rx="6" fill="#fff" stroke="#d9534f"/>
+      <text x="846" y="748" style="font-weight:700">Upstage API</text>
+      <text x="846" y="767" class="s">DP · Embeddings</text>
+      <rect x="992" y="727" width="143" height="52" rx="6" fill="#fff" stroke="#d9534f"/>
+      <text x="1003" y="748" style="font-weight:700">sbiz24.kr</text>
+      <text x="1003" y="767" class="s">공고 목록·상세·첨부</text>
+
+      <!-- 화살표 -->
+      <!-- 브라우저 → web (점선) -->
+      <path d="M335 110 C 370 110, 370 184, 405 184" class="arrow dash"/>
+      <!-- DataGrip → ParadeDB (점선, 위로 돌아감) -->
+      <path d="M185 60 L185 50 L985 50 L985 100" class="arrow dash"/>
+      <text x="700" y="46" class="lbl" text-anchor="middle">DataGrip · localhost:5433</text>
+      <!-- 폴더 ↔ 마운트 (양방향) -->
+      <path d="M335 330 C 372 330, 372 545, 405 545" class="arrow2" stroke="#8b5cf6"/>
+      <!-- scheduler → ParadeDB -->
+      <path d="M775 262 L835 262" class="arrow"/>
+      <text x="805" y="254" class="lbl" text-anchor="middle">:5433</text>
+      <!-- scheduler → 인터넷 -->
+      <path d="M775 305 L805 305 L805 740 L820 740" class="arrow"/>
+      <!-- scheduler ↔ metadb -->
+      <path d="M685 324 L685 340" class="arrow2"/>
+    </svg>
+    </div>
+    <div class="legend">
+      <span class="l1">Docker Desktop</span>
+      <span class="l2">ParadeDB (우리 데이터)</span>
+      <span class="l3">Airflow (지휘자)</span>
+      <span class="l4">rag 폴더 · 마운트 (파일)</span>
+      <span class="l5">인터넷</span>
+      <span>— — 점선: 내가 직접 보는 경로</span>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>① DB 가 두 개인데 서로 무관</h2>
+      <table>
+        <tr><th></th><th>sbiz-paradedb</th><th>sbiz-airflow-metadb</th></tr>
+        <tr><td>누구 것</td><td><b>우리 데이터</b> (문서·청크·벡터)</td><td>Airflow 자기 장부</td></tr>
+        <tr><td>안에 뭐가</td><td>rag.document 883 · rag.chunk 9,545</td><td>어느 DAG 가 몇 시에 돌아 성공/실패했나</td></tr>
+        <tr><td>누가 만듦</td><td>compose ① (이미 있음)</td><td>compose ② <code>airflow-init</code> 가 자동 생성</td></tr>
+        <tr><td>포트</td><td>5433 (PC 에서 보임)</td><td>없음 (Airflow 컨테이너끼리만)</td></tr>
+        <tr><td>다시 올려야?</td><td class="ok">아니오. 그대로</td><td>처음 1회 init 만</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>② settings.py 가 주소를 정하는 순서</h2>
+      <pre>환경변수  >  rag/.env  >  text2sql/app/.env(API키만)  >  기본값
+
+터미널에서 직접 실행
+  환경변수 없음 → rag/.env 의 RAG_DB_HOST=localhost      → localhost:5433
+
+Airflow 컨테이너에서 실행
+  compose 가 RAG_DB_HOST=host.docker.internal 을 환경변수로 넣음
+  → 환경변수가 rag/.env 보다 우선                       → host.docker.internal:5433
+
+실서버 (나중)
+  rag/.env 의 RAG_DB_HOST=semas-intgdb-01 로 고침         → 코드 변경 0</pre>
+      <p>13개 스크립트가 <code>from settings import DB</code> 한 줄로 같은 접속 정보를 씁니다. 백업은 각 파일 옆 <code>.py.bak</code>.</p>
+    </div>
+
+    <div class="card">
+      <h2>③ DAG sbiz_rag — 네모 15개</h2>
+      <pre>collect ─┬─ parse_a ── chunk_a ── embed_a ─┐
+         ├─ parse_b ── chunk_b ── embed_b ─┤
+         ├─ parse_d ── chunk_d ── embed_d ─┼─ expire ── verify
+         └────────────  chunk_c ── embed_c ─┘</pre>
+      <p>네 갈래가 <b>동시에</b> 흐르고 expire 에서 합류. C형은 첨부가 없어 parse 가 없습니다. 빨간 네모만 Clear 하면 그 지점부터 다시 돌고, 모든 단계가 "이미 처리된 건 스킵"이라 재실행해도 재과금 없습니다.</p>
+      <p><code>schedule=None</code> — 지금은 UI 에서 ▶ 수동. 야간 자동화는 <code>"0 3 * * *"</code> 한 줄.</p>
+    </div>
+
+    <div class="card">
+      <h2>④ 이 그림에서 Airflow 의 자리</h2>
+      <p>Airflow 는 <b>지휘자</b>이고 연주는 전부 rag/ 스크립트가 합니다. 기존 <code>.py</code> 는 한 글자도 안 바뀌었고, Airflow 가 하는 건 <code>재구축_실행순서.txt</code> [4]~[9] 를 대신 치는 것.</p>
+      <p>실서버에서는 이 지휘자 자리에 iPaaS 가 서거나(방식 2) cron 이 서고(방식 1), Airflow 는 <b>로컬 개발·검증용</b>으로 남깁니다. 두 오케스트레이터를 한 서버에 올리지 않기 위해서입니다.</p>
+      <p class="warn">주의: compose ① 이 떠 있지 않으면 embed·expire·verify 가 연결 실패로 빨개집니다. <code>docker ps --filter name=sbiz-paradedb</code> 먼저.</p>
+    </div>
+  </div>
+</div>
+</body>
+</html>

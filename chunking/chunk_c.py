@@ -42,8 +42,7 @@ def line(label, v):
 
 def build_header(sn, meta):
     """메타헤더 — 모든 청크(=1개) 맨 앞 한 줄. B형과 같은 형식."""
-    parts = [f"대출상품 C:{sn}",
-             val(meta, "fncGdsNm") or "",
+    parts = [val(meta, "fncGdsNm") or "",
              f"제공: {val(meta, 'pvsnInstNm')}" if val(meta, "pvsnInstNm") else "",
              f"취급: {val(meta, 'trmtInstNm')}" if val(meta, "trmtInstNm") else "",
              f"대상: {val(meta, 'trgtCn')}" if val(meta, "trgtCn") else "",
